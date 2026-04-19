@@ -1,0 +1,1153 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>VPN × Internet Sharing — Split Tunnel 技術文件</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:          oklch(0.16 0.010 260);
+  --bg-1:        oklch(0.185 0.012 260);
+  --bg-2:        oklch(0.215 0.014 260);
+  --bg-code:     oklch(0.135 0.012 260);
+  --line:        oklch(0.28 0.015 260);
+  --line-soft:   oklch(0.235 0.013 260);
+  --fg:          oklch(0.94 0.008 260);
+  --fg-dim:      oklch(0.75 0.010 260);
+  --fg-mute:     oklch(0.58 0.012 260);
+  --accent:      oklch(0.80 0.13 200);
+  --accent-dim:  oklch(0.55 0.09 200);
+  --warn:        oklch(0.82 0.13 75);
+  --ok:          oklch(0.80 0.14 150);
+  --pink:        oklch(0.78 0.14 350);
+  --violet:      oklch(0.78 0.12 290);
+  --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+html{scroll-behavior:smooth; scroll-padding-top: 24px;}
+body{
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "ss01","cv11";
+}
+
+/* ───────── Layout ───────── */
+.layout{
+  display:grid;
+  grid-template-columns: 300px minmax(0,1fr);
+  max-width: 1400px;
+  margin: 0 auto;
+  min-height: 100vh;
+}
+
+/* ───────── Top bar (mobile) ───────── */
+.topbar{
+  display:none;
+  position: sticky; top:0; z-index: 50;
+  background: color-mix(in oklch, var(--bg) 88%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--line-soft);
+  padding: 12px 18px;
+  align-items: center;
+  justify-content: space-between;
+}
+.topbar .brand{ display:flex; align-items:center; gap:10px; font-family:var(--mono); font-size:13px; letter-spacing:.02em;}
+.topbar .brand .dot{width:8px;height:8px;border-radius:50%; background: var(--accent); box-shadow: 0 0 10px var(--accent);}
+.hamburger{
+  width:38px;height:38px;border-radius:8px;border:1px solid var(--line);
+  background:var(--bg-1); color:var(--fg); cursor:pointer;
+  display:flex; align-items:center; justify-content:center;
+}
+.hamburger svg{width:18px;height:18px}
+
+/* ───────── Sidebar ───────── */
+.sidebar{
+  position: sticky; top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  padding: 36px 26px 36px 36px;
+  border-right: 1px solid var(--line-soft);
+  background: linear-gradient(180deg, var(--bg) 0%, var(--bg-1) 100%);
+}
+.sidebar::-webkit-scrollbar{ width:6px }
+.sidebar::-webkit-scrollbar-thumb{ background: var(--line); border-radius: 3px }
+
+.sidebar .head{
+  display:flex; align-items:center; gap:10px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line-soft);
+  margin-bottom: 20px;
+}
+.sidebar .head .logo{
+  width:34px;height:34px;border-radius:9px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  display:grid; place-items:center;
+  font-family:var(--mono); font-weight:700; font-size: 13px;
+  color: var(--accent);
+  letter-spacing:-.02em;
+}
+.sidebar .head .title{ font-family:var(--mono); font-size: 12px; color: var(--fg-dim); letter-spacing:.04em; text-transform:uppercase}
+.sidebar .head .subtitle{ font-size: 13px; color: var(--fg); font-weight:500 }
+
+.toc-label{
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--fg-mute);
+  margin: 0 0 10px 10px;
+}
+
+.toc{
+  list-style:none;
+  margin:0; padding: 0;
+  position: relative;
+}
+.toc::before{
+  content:"";
+  position:absolute; left: 10px; top: 4px; bottom: 4px;
+  width:1px; background: var(--line-soft);
+}
+.toc li{ position: relative; }
+.toc a{
+  display:block;
+  padding: 7px 10px 7px 24px;
+  color: var(--fg-dim);
+  text-decoration: none;
+  font-size: 13.5px;
+  border-radius: 0 6px 6px 0;
+  transition: color .15s, background .15s;
+  position: relative;
+  line-height: 1.45;
+}
+.toc a::before{
+  content:"";
+  position:absolute; left: 10px; top: 50%; width: 1px; height: 0;
+  background: var(--accent);
+  transform: translateY(-50%);
+  transition: height .2s;
+}
+.toc a:hover{ color: var(--fg) }
+.toc a.active{
+  color: var(--accent);
+  background: color-mix(in oklch, var(--accent) 8%, transparent);
+}
+.toc a.active::before{ height: 70%; box-shadow: 0 0 8px var(--accent) }
+
+.toc .sub{ list-style:none; padding-left: 14px; margin: 2px 0 6px; }
+.toc .sub a{
+  font-size: 12.5px;
+  padding: 5px 10px 5px 24px;
+  color: var(--fg-mute);
+}
+
+.sidebar-foot{
+  margin-top: 28px;
+  padding: 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: var(--bg-1);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--fg-mute);
+}
+.sidebar-foot b{ color: var(--fg-dim); font-weight: 500 }
+.sidebar-foot .row{ display:flex; justify-content:space-between; gap:10px }
+
+/* ───────── Content ───────── */
+.content{
+  padding: 64px 64px 120px;
+  max-width: 920px;
+  min-width: 0;
+}
+
+/* Document header */
+.doc-head{
+  margin-bottom: 56px;
+  padding-bottom: 32px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.doc-kicker{
+  display:inline-flex; align-items:center; gap:8px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  color: var(--accent);
+  padding: 4px 10px;
+  border: 1px solid color-mix(in oklch, var(--accent) 40%, var(--line));
+  border-radius: 100px;
+  background: color-mix(in oklch, var(--accent) 8%, transparent);
+}
+.doc-kicker .pulse{
+  width:6px;height:6px;border-radius:50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+}
+h1.doc-title{
+  font-family: var(--sans);
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  margin: 18px 0 10px;
+  color: var(--fg);
+}
+h1.doc-title .mono{ font-family: var(--mono); color: var(--accent); font-weight:600 }
+.doc-sub{
+  font-size: 16px;
+  color: var(--fg-dim);
+  max-width: 60ch;
+  margin: 0;
+}
+.doc-meta{
+  display:flex; flex-wrap: wrap; gap: 10px 18px;
+  margin-top: 22px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--fg-mute);
+}
+.doc-meta span{ display:inline-flex; align-items:center; gap:8px }
+.doc-meta .k{ color: var(--fg-mute) }
+.doc-meta .v{ color: var(--fg-dim) }
+
+/* Headings */
+section{ scroll-margin-top: 24px; padding-top: 8px; }
+h2{
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  margin: 64px 0 18px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line-soft);
+  display: flex; align-items: baseline; gap: 14px;
+  color: var(--fg);
+}
+h2 .num{
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--accent);
+  letter-spacing: 0;
+}
+h3{
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 38px 0 12px;
+  color: var(--fg);
+  display:flex; align-items:center; gap: 10px;
+}
+h3::before{
+  content:"";
+  width: 3px; height: 16px; border-radius: 2px;
+  background: var(--accent);
+}
+h4{
+  font-size: 15px;
+  font-weight: 600;
+  margin: 24px 0 10px;
+  color: var(--fg-dim);
+  font-family: var(--mono);
+  letter-spacing: 0;
+}
+
+/* Paragraphs */
+p{ margin: 0 0 14px; color: var(--fg-dim); }
+p strong, li strong{ color: var(--fg); font-weight: 600 }
+
+/* Inline code */
+code{
+  font-family: var(--mono);
+  font-size: 0.88em;
+  background: var(--bg-2);
+  border: 1px solid var(--line-soft);
+  padding: 1.5px 6px;
+  border-radius: 5px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+h2 code, h3 code, h4 code{ font-size: .9em }
+
+/* Lists */
+ul, ol{ margin: 8px 0 16px; padding-left: 22px; color: var(--fg-dim); }
+li{ margin-bottom: 6px }
+li::marker{ color: var(--fg-mute) }
+
+/* Blockquote / callout */
+.callout{
+  margin: 20px 0;
+  padding: 14px 18px;
+  border-left: 2px solid var(--warn);
+  background: color-mix(in oklch, var(--warn) 7%, var(--bg-1));
+  border-radius: 0 8px 8px 0;
+  font-size: 14px;
+  color: var(--fg-dim);
+}
+.callout::before{
+  content: "NOTE";
+  display:block;
+  font-family: var(--mono); font-size: 10px; letter-spacing: .15em;
+  color: var(--warn);
+  margin-bottom: 4px;
+}
+.callout.fail{ border-left-color: var(--pink); background: color-mix(in oklch, var(--pink) 6%, var(--bg-1)) }
+.callout.fail::before{ content: "FAILED"; color: var(--pink) }
+.callout.ok{ border-left-color: var(--ok); background: color-mix(in oklch, var(--ok) 6%, var(--bg-1)) }
+.callout.ok::before{ content: "RESULT"; color: var(--ok) }
+
+/* Code block */
+.code-wrap{
+  position: relative;
+  margin: 16px 0 22px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: var(--bg-code);
+  overflow: hidden;
+}
+.code-head{
+  display:flex; align-items:center; justify-content: space-between;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line-soft);
+  background: color-mix(in oklch, var(--bg-2) 60%, var(--bg-code));
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--fg-mute);
+  letter-spacing: .06em;
+}
+.code-head .lang{ display:flex; align-items:center; gap:10px; text-transform: uppercase }
+.code-head .dots{ display:flex; gap:5px }
+.code-head .dots i{ width:9px;height:9px;border-radius:50%; background: var(--line); display:inline-block }
+.code-head .dots i:nth-child(1){ background: oklch(0.62 0.18 25) }
+.code-head .dots i:nth-child(2){ background: oklch(0.78 0.15 80) }
+.code-head .dots i:nth-child(3){ background: oklch(0.72 0.15 145) }
+.copy-btn{
+  font-family: var(--mono);
+  font-size: 11px;
+  background: transparent;
+  color: var(--fg-mute);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 9px;
+  cursor: pointer;
+  transition: all .15s;
+  letter-spacing: .04em;
+}
+.copy-btn:hover{ color: var(--fg); border-color: var(--accent-dim) }
+.copy-btn.copied{ color: var(--ok); border-color: var(--ok) }
+.code-wrap pre{
+  margin: 0;
+  padding: 16px 18px;
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--fg);
+  tab-size: 2;
+}
+.code-wrap pre::-webkit-scrollbar{ height: 8px }
+.code-wrap pre::-webkit-scrollbar-thumb{ background: var(--line); border-radius: 4px }
+
+/* ASCII / diagram block */
+.ascii{
+  margin: 16px 0 22px;
+  padding: 18px 20px;
+  background: var(--bg-code);
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--fg-dim);
+  white-space: pre;
+  overflow-x: auto;
+}
+.ascii .hl-if{ color: var(--accent) }
+.ascii .hl-route{ color: var(--warn) }
+.ascii .hl-comment{ color: var(--fg-mute) }
+
+/* Syntax highlighting tokens (minimal, in-code) */
+.tok-c{ color: var(--fg-mute); font-style: italic }     /* comment */
+.tok-k{ color: var(--pink) }      /* keyword */
+.tok-cmd{ color: var(--accent) }  /* command */
+.tok-s{ color: var(--ok) }        /* string / value */
+.tok-n{ color: var(--warn) }      /* number / ip */
+.tok-f{ color: var(--violet) }    /* flag */
+.tok-v{ color: var(--fg) }        /* var */
+
+/* Tables */
+.tbl-wrap{
+  margin: 18px 0 24px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--bg-1);
+}
+table{
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+thead th{
+  text-align: left;
+  padding: 11px 16px;
+  background: var(--bg-2);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--fg-dim);
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+}
+tbody td{
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--fg-dim);
+  vertical-align: top;
+}
+tbody tr:nth-child(odd) td{ background: color-mix(in oklch, var(--bg-2) 35%, transparent) }
+tbody tr:last-child td{ border-bottom: none }
+tbody td code{ background: var(--bg-code); color: var(--accent); white-space: nowrap }
+tbody td:first-child{ color: var(--fg); font-weight: 500 }
+
+/* Chip / tag */
+.chip{
+  display:inline-block;
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+  color: var(--fg-dim);
+  letter-spacing: .04em;
+}
+.chip.accent{ color: var(--accent); border-color: var(--accent-dim) }
+.chip.warn{ color: var(--warn); border-color: color-mix(in oklch, var(--warn) 40%, var(--line)) }
+.chip.pink{ color: var(--pink); border-color: color-mix(in oklch, var(--pink) 40%, var(--line)) }
+
+/* HR dividers (replacing --- in md) */
+.sep{
+  border:none;
+  height:1px;
+  background: var(--line-soft);
+  margin: 44px 0;
+}
+
+/* Backdrop for mobile nav */
+.backdrop{
+  display:none;
+  position: fixed; inset:0;
+  background: rgba(0,0,0,.5);
+  backdrop-filter: blur(4px);
+  z-index: 40;
+}
+
+/* ───────── Responsive ───────── */
+@media (max-width: 960px){
+  .layout{ grid-template-columns: 1fr }
+  .topbar{ display:flex }
+  .sidebar{
+    position: fixed;
+    top: 0; left: 0;
+    width: 300px; max-width: 85vw;
+    height: 100vh;
+    z-index: 45;
+    transform: translateX(-100%);
+    transition: transform .25s ease;
+    border-right: 1px solid var(--line);
+  }
+  .sidebar.open{ transform: translateX(0) }
+  .backdrop.open{ display:block }
+  .content{ padding: 28px 22px 80px; }
+  h1.doc-title{ font-size: 32px }
+  h2{ font-size: 22px; margin-top: 48px }
+  h3{ font-size: 17px }
+}
+
+/* Small utilities */
+.inline-kbd{
+  font-family: var(--mono);
+  font-size: 11.5px;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--bg-2);
+  color: var(--fg-dim);
+}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand"><span class="dot"></span>vpn-share.docs</div>
+  <button class="hamburger" id="hamburger" aria-label="Open menu">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/>
+    </svg>
+  </button>
+</div>
+
+<div class="backdrop" id="backdrop"></div>
+
+<div class="layout">
+
+  <!-- ───────── Sidebar / TOC ───────── -->
+  <aside class="sidebar" id="sidebar">
+    <div class="head">
+      <div class="logo">V/S</div>
+      <div>
+        <div class="title">vpn-share</div>
+        <div class="subtitle">Split Tunnel 技術筆記</div>
+      </div>
+    </div>
+
+    <div class="toc-label">Table of Contents</div>
+    <ul class="toc" id="toc">
+      <li><a href="#overview">事由</a></li>
+      <li><a href="#root-cause">問題根因</a>
+        <ul class="sub">
+          <li><a href="#rc-fulltunnel">OpenVPN Full Tunnel 路由</a></li>
+          <li><a href="#rc-sharing">Internet Sharing 為何會斷</a></li>
+        </ul>
+      </li>
+      <li><a href="#attempts">嘗試過程與失敗方案</a>
+        <ul class="sub">
+          <li><a href="#att-pf">方案一：pf route-to</a></li>
+          <li><a href="#att-pfstruct">macOS Sharing pf 規則結構</a></li>
+        </ul>
+      </li>
+      <li><a href="#solution">最終解決方案：Split Tunnel</a>
+        <ul class="sub">
+          <li><a href="#sol-principle">原理</a></li>
+          <li><a href="#sol-routing">路由表變化</a></li>
+          <li><a href="#sol-diagram">架構圖</a></li>
+          <li><a href="#sol-ips">公司資源 IP 段</a></li>
+        </ul>
+      </li>
+      <li><a href="#usage">使用方式</a>
+        <ul class="sub">
+          <li><a href="#use-gui">方式一：GUI 應用程式</a></li>
+          <li><a href="#use-cli">方式二：命令列腳本</a></li>
+          <li><a href="#use-flow">操作順序</a></li>
+          <li><a href="#use-internals">腳本內部流程</a></li>
+        </ul>
+      </li>
+      <li><a href="#diag">環境資訊偵測指令</a></li>
+      <li><a href="#netknow">涉及的網路知識</a></li>
+      <li><a href="#files">檔案清單</a></li>
+      <li><a href="#notes">注意事項</a></li>
+    </ul>
+
+    <div class="sidebar-foot">
+      <div class="row"><b>platform</b><span>macOS 15.7.4</span></div>
+      <div class="row"><b>vpn</b><span>OpenVPN Connect</span></div>
+      <div class="row"><b>revision</b><span>2025.04</span></div>
+    </div>
+  </aside>
+
+  <!-- ───────── Main content ───────── -->
+  <main class="content">
+
+    <header class="doc-head">
+      <span class="doc-kicker"><span class="pulse"></span>NETWORK / ROUTING / MACOS</span>
+      <h1 class="doc-title">VPN 連線時維持 <span class="mono">Internet&nbsp;Sharing</span></h1>
+      <p class="doc-sub">當 Mac mini 連上公司 VPN 後，分享給 iPad 的 Wi-Fi 就斷網。這份文件記錄根因、所有失敗的嘗試，以及最後以 Split Tunnel 解決的完整方案。</p>
+      <div class="doc-meta">
+        <span><span class="k">host</span><span class="v">mac-mini · en0</span></span>
+        <span><span class="k">share</span><span class="v">en1 / bridge100</span></span>
+        <span><span class="k">vpn</span><span class="v">utun4 · 10.8.1.1</span></span>
+        <span><span class="k">status</span><span class="v" style="color:var(--ok)">resolved</span></span>
+      </div>
+    </header>
+
+    <!-- ░░ Overview ░░ -->
+    <section id="overview">
+      <h2><span class="num">§ 01</span>事由</h2>
+      <p>Mac mini 平時透過乙太網路（<code>en0</code>）上網，並開啟 macOS 的 <strong>Internet Sharing</strong> 功能，將網路以 Wi-Fi（<code>en1</code>）分享給 iPad 使用。</p>
+      <p>當 Mac mini 連上公司 VPN（原使用 FortiClient，後改用 OpenVPN Connect）後，iPad 就無法再透過 Wi-Fi 分享上網。</p>
+    </section>
+
+    <hr class="sep"/>
+
+    <!-- ░░ Root cause ░░ -->
+    <section id="root-cause">
+      <h2><span class="num">§ 02</span>問題根因</h2>
+
+      <section id="rc-fulltunnel">
+        <h3>OpenVPN 的 Full Tunnel 路由機制</h3>
+
+        <p>VPN 連線<strong>前</strong>的路由表：</p>
+        <div class="code-wrap" data-lang="route-table">
+          <div class="code-head"><span class="lang"><span class="dots"><i></i><i></i><i></i></span>netstat -rn · before</span><button class="copy-btn">Copy</button></div>
+<pre><span class="tok-c">Destination        Gateway            Netif</span>
+<span class="tok-k">default</span>            <span class="tok-n">192.168.1.1</span>       <span class="tok-f">en0</span>      <span class="tok-c">← 所有流量從乙太網路出去</span></pre>
+        </div>
+
+        <p>VPN 連線<strong>後</strong>的路由表：</p>
+        <div class="code-wrap" data-lang="route-table">
+          <div class="code-head"><span class="lang"><span class="dots"><i></i><i></i><i></i></span>netstat -rn · after</span><button class="copy-btn">Copy</button></div>
+<pre><span class="tok-c">Destination        Gateway            Netif</span>
+<span class="tok-k">0/1</span>                <span class="tok-n">10.8.1.1</span>           <span class="tok-f">utun4</span>    <span class="tok-c">← 攔截 0.0.0.0 ~ 127.255.255.255</span>
+<span class="tok-k">default</span>            <span class="tok-n">192.168.1.1</span>       <span class="tok-f">en0</span>      <span class="tok-c">← 原本的預設路由（被覆蓋）</span>
+<span class="tok-k">128.0/1</span>            <span class="tok-n">10.8.1.1</span>           <span class="tok-f">utun4</span>    <span class="tok-c">← 攔截 128.0.0.0 ~ 255.255.255.255</span>
+<span class="tok-k">203.0.113.1/32</span>   <span class="tok-n">192.168.1.1</span>       <span class="tok-f">en0</span>      <span class="tok-c">← VPN 伺服器本身走乙太網路</span>
+<span class="tok-k">10.8.1/24</span>          <span class="tok-n">10.8.1.3</span>           <span class="tok-f">utun4</span>    <span class="tok-c">← VPN 內部子網段</span></pre>
+        </div>
+
+        <p>OpenVPN 不直接修改 <code>default</code> 路由，而是加入兩條更精確的路由（<code>0/1</code> 和 <code>128.0/1</code>），這兩條合起來涵蓋了所有 IP 地址，且比 <code>default</code> 更精確，所以路由表優先走 VPN。這是 OpenVPN 的經典做法，稱為 <strong>Full Tunnel</strong>。</p>
+      </section>
+
+      <section id="rc-sharing">
+        <h3>為什麼 Internet Sharing 會斷</h3>
+        <p>macOS Internet Sharing 的運作方式：</p>
+        <ol>
+          <li>iPad 連上 Mac mini 的 Wi-Fi（<code>en1</code> / <code>ap1</code>）</li>
+          <li>iPad 的封包進入 Mac mini 的分享介面（<code>bridge100</code>）</li>
+          <li>macOS 對封包做 <strong>NAT</strong>（Network Address Translation），將來源 IP 改為 Mac mini 的 IP</li>
+          <li>NAT 後的封包依照<strong>路由表</strong>決定從哪個介面送出</li>
+        </ol>
+        <p>問題出在<strong>第 4 步</strong>：VPN 連線後，路由表被 <code>0/1</code> + <code>128.0/1</code> 覆蓋，NAT 後的封包全部被導向 VPN 介面（<code>utun4</code>），而不是原本的乙太網路（<code>en0</code>）。VPN 通道不允許轉發非本機的流量，導致 iPad 斷網。</p>
+      </section>
+    </section>
+
+    <hr class="sep"/>
+
+    <!-- ░░ Attempts ░░ -->
+    <section id="attempts">
+      <h2><span class="num">§ 03</span>嘗試過程與失敗方案</h2>
+
+      <section id="att-pf">
+        <h3>方案一：pf route-to <span class="chip pink">FAILED</span></h3>
+        <p><strong>思路：</strong>使用 macOS 內建的 pf（Packet Filter）防火牆的 <code>route-to</code> 規則，在封包進入路由表之前就決定出口，強制 iPad 流量走乙太網路。</p>
+
+        <h4>嘗試過程</h4>
+
+        <p><strong>1. 第一版：獨立 pf anchor</strong></p>
+        <ul>
+          <li>建立 <code>vpn_share</code> anchor，載入 NAT + route-to 規則</li>
+          <li><strong>失敗原因：</strong>macOS pf 的 anchor 有執行順序。系統的 <code>com.apple.internet-sharing</code> anchor 排在我們的 <code>vpn_share</code> 之前，封包被系統 anchor 先處理了，我們的 <code>route-to</code> 根本沒機會執行。</li>
+        </ul>
+
+        <p><strong>2. 偵測介面錯誤</strong></p>
+        <ul>
+          <li>腳本用 <code>grep bridge | head -1</code> 找分享介面，結果抓到 <code>bridge0</code>（Thunderbolt Bridge），實際的 Internet Sharing 介面是 <code>bridge100</code></li>
+          <li><strong>修正：</strong>改為掃描所有 bridge 介面，找有 IP 且不在乙太網路子網段的那個</li>
+        </ul>
+
+        <p><strong>3. 第二版：注入 Apple anchor</strong></p>
+        <ul>
+          <li>直接替換 <code>com.apple.internet-sharing/base_v4</code> anchor 的規則，把 <code>route-to</code> 注入到正確位置</li>
+          <li><strong>失敗原因（第一次）：</strong>pf 規則必須按順序排列（scrub → nat → pass），寫反了導致語法錯誤，規則載入失敗，同時把原始規則也清空了</li>
+          <li><strong>失敗原因（修正順序後）：</strong>規則成功載入，但 <code>route-to</code> 對 forwarded packets 仍然不生效。tcpdump 顯示 Mac 回了 ICMP host unreachable 給 iPad，封包完全沒到 en0</li>
+        </ul>
+
+        <p><strong>4. 清除 pf state table</strong></p>
+        <ul>
+          <li>懷疑是舊的 state 快取干擾，清除了 <code>192.168.2.0/24</code> 的 state entries</li>
+          <li><strong>失敗：</strong>問題不在 state，而是 macOS pf 的 <code>route-to</code> 對 forwarded packets 根本不生效</li>
+        </ul>
+
+        <div class="callout fail">
+          <strong>結論：</strong>macOS 的 pf <code>route-to</code> 實作與 OpenBSD 不同，無法用來重導 forwarded（NAT）流量的路由。此方案在 macOS 上不可行。
+        </div>
+      </section>
+
+      <section id="att-pfstruct">
+        <h3>macOS Internet Sharing 的 pf 規則結構（備忘）</h3>
+        <p>在排查過程中發現 macOS Internet Sharing 的 pf 規則結構：</p>
+
+<div class="ascii">主規則集
+<span class="hl-comment">├─</span> com.apple/*
+<span class="hl-comment">├─</span> <span class="hl-if">com.apple.internet-sharing</span>
+<span class="hl-comment">│   ├─</span> base_v4<span class="hl-comment">（IPv4 規則）</span>
+<span class="hl-comment">│   │   ├─</span> <span class="hl-route">nat</span> on en0 from 192.168.2.0/24 → (en0:0)
+<span class="hl-comment">│   │   ├─</span> no nat on bridge100 from 192.168.2.1 → 192.168.2.0/24
+<span class="hl-comment">│   │   ├─</span> <span class="hl-route">rdr</span> on bridge100 proto tcp port 21 → 127.0.0.1:8021
+<span class="hl-comment">│   │   ├─</span> scrub on en0, bridge100
+<span class="hl-comment">│   │   ├─</span> pass on en0
+<span class="hl-comment">│   │   └─</span> pass on bridge100 ... <span class="hl-route">rtable 7</span>  <span class="hl-comment">← 使用 routing table 7</span>
+<span class="hl-comment">│   └─</span> base_nat66<span class="hl-comment">（IPv6）</span>
+<span class="hl-comment">└─</span> <span class="hl-if">vpn_share</span><span class="hl-comment">（我們的 anchor，排在最後，太晚了）</span></div>
+
+        <p>注意 <code>rtable 7</code>：macOS Internet Sharing 使用獨立的路由表 7 來路由分享流量。VPN 連線後這個路由表可能也被影響，或者 macOS 對 rtable 的支援不完整，導致流量仍然走了 VPN 路由。</p>
+      </section>
+    </section>
+
+    <hr class="sep"/>
+
+    <!-- ░░ Solution ░░ -->
+    <section id="solution">
+      <h2><span class="num">§ 04</span>最終解決方案：Split Tunnel <span class="chip" style="color:var(--ok); border-color: color-mix(in oklch, var(--ok) 40%, var(--line))">SHIPPED</span></h2>
+
+      <section id="sol-principle">
+        <h3>原理</h3>
+        <p>既然無法在封包層面重導流量，改為<strong>直接修改路由表</strong>：刪掉 VPN 的 catch-all 路由（<code>0/1</code> 和 <code>128.0/1</code>），只為公司資源的 IP 段加上 VPN 路由。</p>
+        <p>這等於在客戶端手動將 Full Tunnel 改為 <strong>Split Tunnel</strong>。</p>
+      </section>
+
+      <section id="sol-routing">
+        <h3>路由表變化</h3>
+
+        <p><strong>Full Tunnel（VPN 預設）：</strong></p>
+<div class="ascii"><span class="hl-comment">Destination          Interface</span>
+<span class="hl-route">0/1</span>                  → utun4     <span class="hl-comment">← 攔截所有前半段 IP</span>
+<span class="hl-route">128.0/1</span>              → utun4     <span class="hl-comment">← 攔截所有後半段 IP</span>
+10.8.1/24            → utun4     <span class="hl-comment">← VPN 內部網路</span>
+203.0.113.1/32     → en0       <span class="hl-comment">← VPN 伺服器本身</span>
+<span class="hl-if">default</span>              → en0       <span class="hl-comment">← 被 0/1 + 128.0/1 覆蓋，實際沒用</span></div>
+
+        <p><strong>Split Tunnel（腳本執行後）：</strong></p>
+<div class="ascii"><span class="hl-comment">Destination          Interface</span>
+203.0.112.0/24         → <span class="hl-if">utun4</span>     <span class="hl-comment">← 公司資源（redmine, elk）</span>
+203.0.111.0/24         → <span class="hl-if">utun4</span>     <span class="hl-comment">← 公司資源（VPN server）</span>
+203.0.115.0/24        → <span class="hl-if">utun4</span>     <span class="hl-comment">← 公司資源（app-cdn.example.com）</span>
+203.0.113.0/24        → <span class="hl-if">utun4</span>     <span class="hl-comment">← 公司資源（gitlab）</span>
+203.0.114.0/24        → <span class="hl-if">utun4</span>     <span class="hl-comment">← 公司資源（app-prod.example.com）</span>
+198.51.100.0/24          → <span class="hl-if">utun4</span>     <span class="hl-comment">← 公司資源 CDN（Azure）</span>
+198.51.101.0/24         → <span class="hl-if">utun4</span>     <span class="hl-comment">← 公司資源 CDN（Azure）</span>
+10.8.1/24            → <span class="hl-if">utun4</span>     <span class="hl-comment">← VPN 內部網路</span>
+203.0.113.1/32     → en0       <span class="hl-comment">← VPN 伺服器本身</span>
+<span class="hl-route">default</span>              → en0       <span class="hl-comment">← 恢復生效，所有非公司流量走乙太網路</span></div>
+
+        <div class="callout ok">
+          <strong>結果：</strong>
+          <ul style="margin:6px 0 0">
+            <li>Mac 的公司流量（203.x, 198.x 等）<span class="chip accent">→ VPN</span></li>
+            <li>Mac 的一般上網 <span class="chip">→ en0</span></li>
+            <li>iPad 的流量 <span class="chip">→ en0</span>（Internet Sharing NAT 後走 default route）</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="sol-diagram">
+        <h3>架構圖</h3>
+<div class="ascii">iPad
+  │
+  ▼ Wi-Fi
+<span class="hl-if">Mac mini bridge100</span>（Internet Sharing）
+  │
+  ├─ macOS NAT ─→ 路由表 ─→ <span class="hl-route">default (en0)</span> ─→ 192.168.1.1 ─→ 網際網路
+  │                              ↑ <span class="hl-comment">catch-all 路由已被刪除，default 恢復生效</span>
+  │
+<span class="hl-if">Mac mini 自身流量</span>
+  │
+  ├─ 公司資源（203.0.x, 203.0.x 等）─→ 路由表 ─→ <span class="hl-route">utun4</span> ─→ VPN ─→ 公司
+  └─ 一般上網 ─→ 路由表 ─→ <span class="hl-route">default (en0)</span> ─→ 192.168.1.1 ─→ 網際網路</div>
+      </section>
+
+      <section id="sol-ips">
+        <h3>公司資源 IP 段</h3>
+        <p>透過 <code>nslookup</code> 確認的公司服務 IP：</p>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>服務</th><th>網址</th><th>IP</th><th>路由網段</th></tr></thead>
+            <tbody>
+              <tr><td>GitLab</td><td><code>gitlab.example-corp.com</code></td><td><code>203.0.113.10</code></td><td><code>203.0.113.0/24</code></td></tr>
+              <tr><td>Redmine</td><td><code>redmine.example-corp.com</code></td><td><code>203.0.113.20</code></td><td><code>203.0.112.0/24</code></td></tr>
+              <tr><td>ELK</td><td><code>elk.example-corp.com</code></td><td><code>203.0.113.21</code></td><td><code>203.0.112.0/24</code></td></tr>
+              <tr><td>VPN Server</td><td>—</td><td><code>203.0.113.1</code></td><td><code>203.0.111.0/24</code></td></tr>
+              <tr><td>app-prod.example.com 各服務</td><td><code>*.app-prod.example.com</code></td><td><code>203.0.113.30</code></td><td><code>203.0.114.0/24</code></td></tr>
+              <tr><td>app-cdn 各服務</td><td><code>*.app-cdn.example.com</code></td><td><code>203.0.113.40</code></td><td><code>203.0.115.0/24</code></td></tr>
+              <tr><td>app-cdn CDN</td><td><code>cdn.app-cdn.example.com</code></td><td><code>198.51.100.10</code></td><td><code>198.51.100.0/24</code></td></tr>
+              <tr><td>app-cdn CDN</td><td><code>cdn.app-cdn.example.com</code></td><td><code>198.51.100.20</code></td><td><code>198.51.101.0/24</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout">
+          CDN 的 IP（<code>198.x</code>、<code>198.x</code>）可能會變動。如果未來某個服務連不上，用 <code>nslookup &lt;網址&gt;</code> 查 IP，再用 <code>add-route</code> 指令加入。
+        </div>
+      </section>
+    </section>
+
+    <hr class="sep"/>
+
+    <!-- ░░ Usage ░░ -->
+    <section id="usage">
+      <h2><span class="num">§ 05</span>使用方式</h2>
+      <p>提供兩種操作方式：GUI 應用程式（推薦）和命令列腳本。</p>
+
+      <section id="use-gui">
+        <h3>方式一：GUI 應用程式（推薦）</h3>
+        <p>雙擊 <code>/path/to/vpn-share/VPN Share.app</code> 即可啟動。</p>
+
+        <h4>功能</h4>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>UI 元件</th><th>功能</th></tr></thead>
+            <tbody>
+              <tr><td>Toggle 按鈕</td><td>綠色「啟動 Split Tunnel」/ 紅色「停止 Split Tunnel」，根據狀態自動切換</td></tr>
+              <tr><td>狀態指示燈</td><td>綠色 = Split Tunnel 運作中、橘色 = Full Tunnel、灰色 = VPN 未連線</td></tr>
+              <tr><td>新增路由輸入框</td><td>輸入 IP 或網段（如 <code>35.200.0.0/16</code>），按「加入」新增到 VPN 路由</td></tr>
+              <tr><td>nslookup 輸入框</td><td>輸入網址（如 <code>gitlab.example-corp.com</code>），按「查詢」查 IP，結果自動填入上方路由輸入框</td></tr>
+              <tr><td>狀態詳情</td><td>顯示 VPN 模式、公司路由清單、Internet Sharing 狀態</td></tr>
+              <tr><td>重新整理</td><td>手動重新偵測狀態</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p><strong>密碼處理：</strong>首次操作時會彈出密碼輸入視窗，輸入一次後記住，後續操作不再詢問。所有 route 指令合併為一次 sudo 呼叫執行。</p>
+
+        <h4>技術細節</h4>
+        <ul>
+          <li>使用 Python tkinter 開發，打包為 macOS <code>.app</code> bundle</li>
+          <li>啟動腳本位於 <code>VPN Share.app/Contents/MacOS/launch</code>，使用 Homebrew Python（<code>/opt/homebrew/bin/python3</code>）</li>
+          <li>原因：macOS 15.7.4 內建 Python（<code>/usr/bin/python3</code>）的 tkinter 與系統 Tcl/Tk 版本不相容（需要 macOS 15 build 1507+，本機為 1506），會報錯 <code>macOS 15 (1507) or later required</code></li>
+          <li>GUI 原始碼位於 <code>VPN Share.app/Contents/Resources/vpn-share-gui.py</code>（同目錄下的 <code>vpn-share-gui.py</code> 為開發用副本）</li>
+        </ul>
+
+        <div class="callout">
+          <strong>首次開啟：</strong>如果被 macOS Gatekeeper 擋住（「無法打開因為來自未識別的開發者」），到系統設定 &gt; 隱私權與安全性 &gt; 點「強制打開」。
+        </div>
+      </section>
+
+      <section id="use-cli">
+        <h3>方式二：命令列腳本</h3>
+        <p>腳本位於 <code>/path/to/vpn-share/vpn-share.sh</code></p>
+
+        <div class="code-wrap" data-lang="bash">
+          <div class="code-head"><span class="lang"><span class="dots"><i></i><i></i><i></i></span>bash</span><button class="copy-btn">Copy</button></div>
+<pre><span class="tok-c"># 啟動 Split Tunnel（VPN 連線後執行）</span>
+<span class="tok-cmd">sudo</span> bash /path/to/vpn-share/vpn-share.sh <span class="tok-s">start</span>
+
+<span class="tok-c"># 停止，恢復 Full Tunnel</span>
+<span class="tok-cmd">sudo</span> bash /path/to/vpn-share/vpn-share.sh <span class="tok-s">stop</span>
+
+<span class="tok-c"># 查看狀態</span>
+<span class="tok-cmd">bash</span> /path/to/vpn-share/vpn-share.sh <span class="tok-s">status</span>
+
+<span class="tok-c"># 臨時加入一個 IP 或網段到 VPN 路由（遇到新的公司服務時用）</span>
+<span class="tok-cmd">sudo</span> bash /path/to/vpn-share/vpn-share.sh <span class="tok-s">add-route</span> <span class="tok-n">35.200.100.50</span>
+<span class="tok-cmd">sudo</span> bash /path/to/vpn-share/vpn-share.sh <span class="tok-s">add-route</span> <span class="tok-n">35.200.0.0/16</span></pre>
+        </div>
+      </section>
+
+      <section id="use-flow">
+        <h3>操作順序（兩種方式通用）</h3>
+        <ol>
+          <li>開啟 macOS Internet Sharing（<span class="inline-kbd">系統設定 &gt; 一般 &gt; 共享 &gt; Internet 共享</span>）</li>
+          <li>確認 iPad 連上 Wi-Fi 可以上網</li>
+          <li>連上 VPN（OpenVPN Connect）</li>
+          <li>開啟 <code>VPN Share.app</code> 按下「啟動 Split Tunnel」，或執行 <code>sudo bash vpn-share.sh start</code></li>
+          <li>iPad 恢復上網，Mac 的公司資源仍透過 VPN 存取</li>
+        </ol>
+      </section>
+
+      <section id="use-internals">
+        <h3>腳本內部流程</h3>
+
+        <h4><code>start</code> — 啟動 Split Tunnel</h4>
+        <ol>
+          <li><strong>偵測 VPN：</strong>從路由表找 <code>0/1</code> 路由，取得 VPN 閘道 IP（<code>10.8.1.1</code>）和介面（<code>utun4</code>）</li>
+          <li><strong>刪除 catch-all 路由：</strong>
+            <div class="code-wrap" data-lang="bash">
+              <div class="code-head"><span class="lang"><span class="dots"><i></i><i></i><i></i></span>bash</span><button class="copy-btn">Copy</button></div>
+<pre><span class="tok-cmd">route</span> delete <span class="tok-f">-net</span> <span class="tok-n">0.0.0.0/1</span>     <span class="tok-c"># 刪除前半段攔截</span>
+<span class="tok-cmd">route</span> delete <span class="tok-f">-net</span> <span class="tok-n">128.0.0.0/1</span>   <span class="tok-c"># 刪除後半段攔截</span></pre>
+            </div>
+            刪除後，<code>default → en0</code> 恢復生效，所有非特定路由的流量走乙太網路
+          </li>
+          <li><strong>加入公司路由：</strong>
+            <div class="code-wrap" data-lang="bash">
+              <div class="code-head"><span class="lang"><span class="dots"><i></i><i></i><i></i></span>bash</span><button class="copy-btn">Copy</button></div>
+<pre><span class="tok-cmd">route</span> add <span class="tok-f">-net</span> <span class="tok-n">203.0.112.0/24</span> <span class="tok-n">10.8.1.1</span>    <span class="tok-c"># → utun4 (VPN)</span>
+<span class="tok-cmd">route</span> add <span class="tok-f">-net</span> <span class="tok-n">203.0.113.0/24</span> <span class="tok-n">10.8.1.1</span>   <span class="tok-c"># → utun4 (VPN)</span>
+<span class="tok-c"># ... 其他公司網段</span></pre>
+            </div>
+            因為 <code>10.8.1.1</code> 只能透過 <code>utun4</code> 到達，系統自動將這些路由指向 <code>utun4</code>
+          </li>
+        </ol>
+
+        <h4><code>stop</code> — 恢復 Full Tunnel</h4>
+        <ol>
+          <li>移除公司資源路由</li>
+          <li>如果 VPN 還連著，加回 <code>0/1</code> 和 <code>128.0/1</code> 路由</li>
+          <li>或者直接斷開 VPN 重新連線也能恢復</li>
+        </ol>
+
+        <h4><code>add-route</code> — 臨時加入路由</h4>
+        <p>遇到新的公司服務連不上時，用 <code>nslookup</code> 查 IP 後加入：</p>
+        <div class="code-wrap" data-lang="bash">
+          <div class="code-head"><span class="lang"><span class="dots"><i></i><i></i><i></i></span>bash</span><button class="copy-btn">Copy</button></div>
+<pre><span class="tok-cmd">nslookup</span> new-service.example-corp.com          <span class="tok-c"># 查 IP</span>
+<span class="tok-cmd">sudo</span> bash vpn-share.sh <span class="tok-s">add-route</span> &lt;IP&gt;     <span class="tok-c"># 加入 VPN 路由</span></pre>
+        </div>
+
+        <h4><code>status</code> — 查看狀態</h4>
+        <p>顯示 VPN 連線狀態、模式（Full/Split Tunnel）、公司路由是否生效、Internet Sharing 介面資訊。</p>
+      </section>
+    </section>
+
+    <hr class="sep"/>
+
+    <!-- ░░ Diagnostic commands ░░ -->
+    <section id="diag">
+      <h2><span class="num">§ 06</span>環境資訊偵測指令</h2>
+      <p>在排查過程中使用的診斷指令：</p>
+
+      <h3><code>ifconfig -l</code> — 列出所有網路介面</h3>
+      <div class="code-wrap" data-lang="bash">
+        <div class="code-head"><span class="lang"><span class="dots"><i></i><i></i><i></i></span>bash</span><button class="copy-btn">Copy</button></div>
+<pre><span class="tok-cmd">ifconfig</span> <span class="tok-f">-l</span></pre>
+      </div>
+      <p>列出系統中所有網路介面名稱。</p>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>介面</th><th>用途</th></tr></thead>
+          <tbody>
+            <tr><td><code>lo0</code></td><td>Loopback（本地迴路，<code>127.0.0.1</code>）</td></tr>
+            <tr><td><code>en0</code></td><td>乙太網路（主要有線網路）</td></tr>
+            <tr><td><code>en1</code></td><td>Wi-Fi</td></tr>
+            <tr><td><code>en5</code>~<code>en8</code></td><td>USB/Thunderbolt 網路轉接器</td></tr>
+            <tr><td><code>bridge0</code></td><td>Thunderbolt Bridge（不是 Internet Sharing）</td></tr>
+            <tr><td><code>bridge100</code></td><td>Internet Sharing 建立的橋接介面</td></tr>
+            <tr><td><code>utun0</code>~<code>utun3</code></td><td>macOS 系統核心隧道介面</td></tr>
+            <tr><td><code>utun4</code></td><td>VPN 連線建立的隧道介面</td></tr>
+            <tr><td><code>ap1</code></td><td>Wi-Fi Access Point 模式（Internet Sharing 使用）</td></tr>
+            <tr><td><code>awdl0</code></td><td>Apple Wireless Direct Link（AirDrop 用）</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3><code>networksetup -listallhardwareports</code> — 硬體埠對應</h3>
+      <div class="code-wrap" data-lang="bash">
+        <div class="code-head"><span class="lang"><span class="dots"><i></i><i></i><i></i></span>bash</span><button class="copy-btn">Copy</button></div>
+<pre><span class="tok-cmd">networksetup</span> <span class="tok-f">-listallhardwareports</span> | grep <span class="tok-f">-A2</span> <span class="tok-s">"Ethernet"</span>
+<span class="tok-cmd">networksetup</span> <span class="tok-f">-listallhardwareports</span> | grep <span class="tok-f">-A2</span> <span class="tok-s">"Wi-Fi"</span></pre>
+      </div>
+      <p>確認 <code>en0</code> = 乙太網路、<code>en1</code> = Wi-Fi。<code>-A2</code> 表示顯示匹配行及其後 2 行。</p>
+
+      <h3><code>netstat -rn</code> — 路由表</h3>
+      <div class="code-wrap" data-lang="bash">
+        <div class="code-head"><span class="lang"><span class="dots"><i></i><i></i><i></i></span>bash</span><button class="copy-btn">Copy</button></div>
+<pre><span class="tok-cmd">netstat</span> <span class="tok-f">-rn</span></pre>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>欄位</th><th>說明</th></tr></thead>
+          <tbody>
+            <tr><td>Destination</td><td>目的地網段或 IP</td></tr>
+            <tr><td>Gateway</td><td>下一跳閘道</td></tr>
+            <tr><td>Flags</td><td>路由旗標（U=啟用, G=閘道, S=靜態）</td></tr>
+            <tr><td>Netif</td><td>使用的網路介面</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3><code>route -n get &lt;IP&gt;</code> — 查詢特定 IP 的路由</h3>
+      <div class="code-wrap" data-lang="bash">
+        <div class="code-head"><span class="lang"><span class="dots"><i></i><i></i><i></i></span>bash</span><button class="copy-btn">Copy</button></div>
+<pre><span class="tok-cmd">route</span> <span class="tok-f">-n</span> get <span class="tok-n">203.0.113.10</span></pre>
+      </div>
+      <p>顯示特定 IP 會走哪個介面和閘道，用來驗證路由是否正確。</p>
+
+      <h3><code>nslookup &lt;domain&gt;</code> — DNS 查詢</h3>
+      <div class="code-wrap" data-lang="bash">
+        <div class="code-head"><span class="lang"><span class="dots"><i></i><i></i><i></i></span>bash</span><button class="copy-btn">Copy</button></div>
+<pre><span class="tok-cmd">nslookup</span> gitlab.example-corp.com</pre>
+      </div>
+      <p>查詢網域對應的 IP，用來確認公司資源的 IP 地址。</p>
+
+      <h3><code>tcpdump</code> — 封包擷取</h3>
+      <div class="code-wrap" data-lang="bash">
+        <div class="code-head"><span class="lang"><span class="dots"><i></i><i></i><i></i></span>bash</span><button class="copy-btn">Copy</button></div>
+<pre><span class="tok-c"># 看某介面上來自特定網段的封包</span>
+<span class="tok-cmd">sudo</span> tcpdump <span class="tok-f">-i</span> en0 <span class="tok-f">-n</span> src net <span class="tok-n">192.168.2</span> <span class="tok-f">-c</span> <span class="tok-n">10</span>
+
+<span class="tok-c"># 看非 DNS 的封包</span>
+<span class="tok-cmd">sudo</span> tcpdump <span class="tok-f">-i</span> bridge100 <span class="tok-f">-n</span> <span class="tok-f">-c</span> <span class="tok-n">10</span> not port <span class="tok-n">53</span></pre>
+      </div>
+      <p>用來確認封包有沒有到達特定介面、是否被正確轉發。</p>
+
+      <h3><code>pfctl</code> — pf 防火牆控制</h3>
+      <div class="code-wrap" data-lang="bash">
+        <div class="code-head"><span class="lang"><span class="dots"><i></i><i></i><i></i></span>bash</span><button class="copy-btn">Copy</button></div>
+<pre><span class="tok-cmd">pfctl</span> <span class="tok-f">-s</span> rules              <span class="tok-c"># 顯示主規則</span>
+<span class="tok-cmd">pfctl</span> <span class="tok-f">-s</span> nat                 <span class="tok-c"># 顯示 NAT 規則</span>
+<span class="tok-cmd">pfctl</span> <span class="tok-f">-s</span> Anchors             <span class="tok-c"># 顯示所有 anchor</span>
+<span class="tok-cmd">pfctl</span> <span class="tok-f">-a</span> &lt;anchor&gt; <span class="tok-f">-s</span> rules   <span class="tok-c"># 顯示特定 anchor 的規則</span>
+<span class="tok-cmd">pfctl</span> <span class="tok-f">-a</span> &lt;anchor&gt; <span class="tok-f">-s</span> nat     <span class="tok-c"># 顯示特定 anchor 的 NAT 規則</span></pre>
+      </div>
+    </section>
+
+    <hr class="sep"/>
+
+    <!-- ░░ Net knowledge ░░ -->
+    <section id="netknow">
+      <h2><span class="num">§ 07</span>涉及的網路知識</h2>
+
+      <h3>NAT（Network Address Translation）</h3>
+      <p>將私有 IP 轉換為可路由 IP 的技術。Internet Sharing 的核心：</p>
+<div class="ascii">iPad (<span class="hl-route">192.168.2.4</span>) → Mac mini NAT → 對外顯示為 <span class="hl-if">192.168.1.101</span>（Mac 的 en0 IP）</div>
+
+      <h3>路由表與 Longest Prefix Match</h3>
+      <p>路由表決定封包要從哪個介面送出去。規則是<strong>最精確的路由優先</strong>：</p>
+<div class="ascii"><span class="hl-route">0.0.0.0/0</span>  (default)  → 精確度 <span class="hl-if">0</span>（最低）
+<span class="hl-route">0.0.0.0/1</span>  (0/1)      → 精確度 <span class="hl-if">1</span>（比 default 高）
+<span class="hl-route">203.0.112.0/24</span>           → 精確度 <span class="hl-if">16</span>（更高）
+<span class="hl-route">203.0.113.10/32</span>       → 精確度 <span class="hl-if">32</span>（最高，只匹配一個 IP）</div>
+      <p>這就是為什麼：</p>
+      <ul>
+        <li>VPN 的 <code>0/1</code> + <code>128.0/1</code>（<code>/1</code>）能覆蓋 <code>default</code>（<code>/0</code>）</li>
+        <li>我們加的公司路由（<code>/16</code>）又比 <code>default</code>（<code>/0</code>）精確，所以公司流量走 VPN</li>
+        <li>其他流量匹配 <code>default</code>，走 <code>en0</code></li>
+      </ul>
+
+      <h3>Full Tunnel vs Split Tunnel</h3>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>模式</th><th>說明</th><th>路由</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Full Tunnel</strong></td><td>所有流量都走 VPN</td><td><code>0/1</code> + <code>128.0/1</code> → VPN</td></tr>
+            <tr><td><strong>Split Tunnel</strong></td><td>只有公司流量走 VPN</td><td>公司 IP 段 → VPN，其他 → default</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Full Tunnel 更安全（公司可監控所有流量），但影響 Internet Sharing。本方案在客戶端將 Full Tunnel 改為 Split Tunnel。</p>
+
+      <h3>pf（Packet Filter）</h3>
+      <p>macOS 內建防火牆，源自 OpenBSD。但 macOS 的實作有限制：</p>
+      <ul>
+        <li><code>route-to</code> 指令對 forwarded packets 不生效（與 OpenBSD 不同）</li>
+        <li>anchor 有執行順序，後加的 anchor 可能被先執行的 anchor 短路</li>
+      </ul>
+
+      <h3>IP Forwarding</h3>
+      <div class="code-wrap" data-lang="bash">
+        <div class="code-head"><span class="lang"><span class="dots"><i></i><i></i><i></i></span>bash</span><button class="copy-btn">Copy</button></div>
+<pre><span class="tok-cmd">sysctl</span> net.inet.ip.forwarding=<span class="tok-n">1</span></pre>
+      </div>
+      <p>讓作業系統轉發不是送給自己的封包。所有路由器和 Internet Sharing 的基本前提。</p>
+    </section>
+
+    <hr class="sep"/>
+
+    <!-- ░░ Files ░░ -->
+    <section id="files">
+      <h2><span class="num">§ 08</span>檔案清單</h2>
+<div class="ascii">/path/to/vpn-share/
+<span class="hl-comment">├──</span> <span class="hl-if">VPN Share.app/</span>              <span class="hl-comment">← GUI 應用程式（雙擊開啟）</span>
+<span class="hl-comment">│   └──</span> Contents/
+<span class="hl-comment">│       ├──</span> Info.plist
+<span class="hl-comment">│       ├──</span> MacOS/launch            <span class="hl-comment">← 啟動腳本（選擇正確的 Python）</span>
+<span class="hl-comment">│       └──</span> Resources/
+<span class="hl-comment">│           └──</span> <span class="hl-route">vpn-share-gui.py</span>
+<span class="hl-comment">├──</span> <span class="hl-route">vpn-share.sh</span>                <span class="hl-comment">← 命令列腳本</span>
+<span class="hl-comment">├──</span> vpn-share-gui.py            <span class="hl-comment">← GUI 原始碼（開發用副本）</span>
+<span class="hl-comment">└──</span> VPN-Internet-Sharing.md     <span class="hl-comment">← 本文件</span></div>
+    </section>
+
+    <hr class="sep"/>
+
+    <!-- ░░ Notes ░░ -->
+    <section id="notes">
+      <h2><span class="num">§ 09</span>注意事項</h2>
+      <ul>
+        <li>需要管理員（<code>sudo</code>）權限（修改路由表）</li>
+        <li>每次重新連上 VPN 後需要重新執行 <code>start</code>（VPN 會重新加入 catch-all 路由）</li>
+        <li>斷開 VPN 會自動清除所有 VPN 路由，不需要手動 <code>stop</code></li>
+        <li>Mac 的一般上網也會繞過 VPN（只有公司 IP 段走 VPN）</li>
+        <li>如果公司新增了服務或 IP 變動，用 GUI 的「新增路由」或腳本的 <code>add-route</code> 臨時加入，或編輯 <code>COMPANY_ROUTES</code> 陣列永久加入</li>
+        <li>CDN 的 IP（<code>198.x</code>、<code>198.x</code>）可能會變動，如果某天連不上再用 <code>nslookup</code> 查新 IP</li>
+        <li>GUI 應用程式使用 Homebrew Python（<code>/opt/homebrew/bin/python3</code>），如果未安裝 Homebrew Python 需先執行 <code>brew install python3</code></li>
+      </ul>
+    </section>
+
+    <footer style="margin-top: 80px; padding-top: 24px; border-top: 1px solid var(--line-soft); color: var(--fg-mute); font-family: var(--mono); font-size: 11.5px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px">
+      <span>— end of document —</span>
+      <span>vpn-share · revision 2026.04</span>
+    </footer>
+
+  </main>
+</div>
+
+<script>
+/* ───────── Copy buttons ───────── */
+document.querySelectorAll('.code-wrap').forEach(wrap => {
+  const btn = wrap.querySelector('.copy-btn');
+  const pre = wrap.querySelector('pre');
+  if (!btn || !pre) return;
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(pre.innerText);
+    } catch (e) {
+      // fallback
+      const range = document.createRange();
+      range.selectNode(pre);
+      const sel = window.getSelection();
+      sel.removeAllRanges(); sel.addRange(range);
+      document.execCommand('copy'); sel.removeAllRanges();
+    }
+    const old = btn.textContent;
+    btn.textContent = 'Copied';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = old; btn.classList.remove('copied'); }, 1400);
+  });
+});
+
+/* ───────── Scrollspy ───────── */
+(function(){
+  const links = Array.from(document.querySelectorAll('#toc a[href^="#"]'));
+  const ids = links.map(a => a.getAttribute('href').slice(1));
+  const sections = ids.map(id => document.getElementById(id)).filter(Boolean);
+
+  function setActive(id){
+    links.forEach(a => {
+      if (a.getAttribute('href') === '#' + id) a.classList.add('active');
+      else a.classList.remove('active');
+    });
+  }
+
+  function onScroll(){
+    const scrollY = window.scrollY + 120;
+    let current = sections[0] ? sections[0].id : null;
+    for (const s of sections){
+      if (s.offsetTop <= scrollY) current = s.id;
+      else break;
+    }
+    if (current) setActive(current);
+  }
+
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll);
+  onScroll();
+
+  // Close mobile nav on TOC click
+  links.forEach(a => a.addEventListener('click', () => {
+    document.getElementById('sidebar').classList.remove('open');
+    document.getElementById('backdrop').classList.remove('open');
+  }));
+})();
+
+/* ───────── Mobile hamburger ───────── */
+(function(){
+  const btn = document.getElementById('hamburger');
+  const bar = document.getElementById('sidebar');
+  const bd  = document.getElementById('backdrop');
+  btn.addEventListener('click', () => {
+    bar.classList.toggle('open');
+    bd.classList.toggle('open');
+  });
+  bd.addEventListener('click', () => {
+    bar.classList.remove('open');
+    bd.classList.remove('open');
+  });
+})();
+</script>
+
+</body>
+</html>
